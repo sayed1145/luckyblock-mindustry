@@ -1,0 +1,23 @@
+# Build outputs — the release JAR is distributed via GitHub Releases only.
+*.jar
+*.class
+build/
+dist/
+out/
+deps/
+
+# Game / tooling data
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.iml
+
+# Python cache (tools/*.py)
+__pycache__/
+*.pyc
+
+# Node / Vite (web/)
+node_modules/
+web/dist/
+web/*.local

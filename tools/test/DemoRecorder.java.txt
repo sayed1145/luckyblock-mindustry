@@ -1,0 +1,153 @@
+import arc.*; import arc.graphics.*; import arc.graphics.g2d.*; import arc.math.*; import arc.math.geom.*; import arc.util.*; import arc.util.noise.Simplex; import arc.struct.*;
+import mindustry.mod.*; import mindustry.game.*; import mindustry.game.EventType.*; import mindustry.content.*; import mindustry.gen.*; import mindustry.world.*; import mindustry.type.*;
+import mindustry.ui.Fonts; import luckyblock.*;
+import java.io.*;
+import static mindustry.Vars.*;
+
+public class D extends Mod{
+ static final int W=110,H=70, CX=55, CY=35;
+ int boot=0, scene=-1, f=0, total=0;
+ OutputStream ff; Process proc;
+ String title="", sub=""; float camx=CX*8, camy=CY*8, zoom=4f;
+ boolean shot=false;
+
+ public D(){
+  Events.on(ClientLoadEvent.class,e->Time.runTask(30f,()->{
+   Core.settings.put("detach-camera",true); Core.settings.put("luckyblock-airdrop",false);
+   Core.settings.put("minimap",false); Core.settings.put("fps",false); Core.settings.put("hints",false);
+
+   Core.app.post(()->Core.app.addListener(new ApplicationListener(){ public void update(){ try{ step(); }catch(Exception ex){ Log.err(ex); Core.app.exit(); } } }));
+  }));
+  Events.run(Trigger.preDraw,()->{ if(scene>=0){ Core.camera.position.set(camx,camy); renderer.setScale(zoom); } });
+ }
+
+ void world(int seed){
+  logic.reset();
+  world.loadGenerator(W,H,tiles->{
+   for(int x=0;x<W;x++)for(int y=0;y<H;y++){
+    double n=Simplex.noise2d(seed,3,0.5,1/24.0,x,y), m=Simplex.noise2d(seed+7,2,0.5,1/9.0,x,y);
+    Block floor = n>0.62?Blocks.darksand : n<0.38?Blocks.sand : Blocks.stone;
+    Block wall=Blocks.air;
+    boolean edge = y>CY+15+Simplex.noise2d(seed+3,2,0.5,0.1,x,0)*5 || y<CY-17-Simplex.noise2d(seed+4,2,0.5,0.1,x,0)*5 || x<6||x>W-7;
+    if(edge) wall = floor==Blocks.sand?Blocks.sandWall : floor==Blocks.darksand?Blocks.duneWall:Blocks.stoneWall;
+    Block ore=Blocks.air;
+    if(wall==Blocks.air && m>0.74 && Math.abs(y-CY)>8) ore = n>0.5?Blocks.oreCopper:Blocks.oreLead;
+    tiles.set(x,y,new Tile(x,y,floor,ore,wall));
+   }
+  });
+  world.tile(CX-30,CY).setBlock(Blocks.coreNucleus,Team.sharded);
+  Rules r=new Rules(); r.waveTimer=false; r.canGameOver=false; r.waves=false; r.fog=false; r.lighting=false; r.unitCap=50; r.attackMode=false;
+  state.rules=r; logic.play();
+  for(Item i:new Item[]{Items.copper,Items.lead,Items.graphite,Items.silicon,Items.titanium}) state.rules.defaultTeam.core().items.add(i,1200);
+  ui.hudfrag.shown=false;
+ }
+
+ LuckyBlock.LuckyBuild put(LuckyBlock b,int x,int y){ world.tile(x,y).setNet(b,Team.sharded,0); return (LuckyBlock.LuckyBuild)world.build(x,y); }
+ Building bl(Block b,int x,int y){ world.tile(x,y).setNet(b,Team.sharded,0); return world.build(x,y); }
+ void force(LuckyBlock b,String pool,String name){
+  Drops.Drop d=Drops.pools.get(pool).find(q->q.name.equals(name));
+  if(d==null) throw new RuntimeException("no drop "+name);
+  Drops.pools.put("demo_"+name,Seq.with(d)); b.pool="demo_"+name;
+ }
+ void enemies(UnitType t,int n,int x,int y){ for(int i=0;i<n;i++){ Unit u=t.spawn(Team.crux,(x+Mathf.range(3))*8f,(y+Mathf.range(5))*8f); u.rotation=180; } }
+ void cap(String a,String b){ title=a; sub=b; }
+ void cam(float x,float y,float z){ camx=x*8; camy=y*8; zoom=z; }
+ void give(Building t,Item i){ for(int k=0;k<60;k++) if(t.acceptItem(t,i)) t.handleItem(t,i); }
+ void showPanel(Building b){ control.input.config.showConfig(b); }
+ void open(LuckyBlock.LuckyBuild b){ control.input.config.hideConfig(); b.configure(0); }
+
+ LuckyBlock.LuckyBuild a; Building m; final Seq<Building> turrets=new Seq<>();
+
+ int[] len={105,180,270,300,210,330,240,300,330,240,210,150};
+
+ void setup(int s){
+  switch(s){
+   case 0: world(1); cam(CX,CY,4.2f); cap("幸运方块  Lucky Block","像素工厂 v160.5 移植版  ·  桌面端 / 手机端通用");
+     { LuckyBlock[] all={LuckyContent.lucky,LuckyContent.resource,LuckyContent.war,LuckyContent.power,LuckyContent.weather,LuckyContent.factory,LuckyContent.chaos,LuckyContent.erekir};
+       for(int i=0;i<8;i++){ float ang=i*45f; put(all[i],CX+(int)Math.round(Math.cos(ang*Mathf.degRad)*13),CY+(int)Math.round(Math.sin(ang*Mathf.degRad)*7)); } put(LuckyContent.chaos,CX,CY); }
+     break;
+   case 1: world(2); cam(CX,CY,4.6f); cap("8 种专属幸运方块","经典 · 矿脉 · 军火 · 电力 · 天象 · 工厂 · 混沌 · 埃里克尔");
+     { LuckyBlock[] all={LuckyContent.lucky,LuckyContent.resource,LuckyContent.war,LuckyContent.power,LuckyContent.weather,LuckyContent.factory,LuckyContent.chaos,LuckyContent.erekir};
+       int[] xs={-17,-13,-8,-3,1,5,10,16}; for(int i=0;i<8;i++) put(all[i],CX+xs[i],CY); }
+     break;
+   case 2: world(3); cam(CX,CY,5.2f); force(LuckyContent.lucky,"general","许愿井"); a=put(LuckyContent.lucky,CX,CY); cap("点击方块 → 砸开！","手机端轻触、电脑端单击，操作完全一致"); break;
+   case 3: world(4); cam(CX,CY,5f); a=put(LuckyContent.lucky,CX+3,CY); force(LuckyContent.lucky,"general","钛钍宝藏");
+     for(int x=CX-9;x<CX+3;x++) bl(Blocks.titaniumConveyor,x,CY); cap("传送带喂料，提升幸运值","巨浪合金 +20 · 相织布 +15 · 钍 +5 …… 爆炸混合物 -15"); showPanel(a); break;
+   case 4: world(5); cam(CX,CY,4.8f); force(LuckyContent.resource,"resource","钛矿脉！"); a=put(LuckyContent.resource,CX,CY); cap("矿脉幸运方块","直接在地图上生成矿脉，马上架钻头开采"); break;
+   case 5: world(6); cam(CX+3,CY,4f); force(LuckyContent.war,"war","齐射炮阵"); a=put(LuckyContent.war,CX,CY); cap("军火幸运方块","白送炮阵和弹药 —— 敌人来得正好"); break;
+   case 6: world(8); cam(CX+2,CY,4f); force(LuckyContent.weather,"weather","暴风雪"); a=put(LuckyContent.weather,CX,CY); cap("天象幸运方块","呼风唤雨，改变地形与单位状态");
+     for(int i=0;i<4;i++) UnitTypes.dagger.spawn(Team.sharded,(CX-8)*8,(CY-4+i*3)*8); break;
+   case 7: world(9); cam(CX,CY,3.7f); force(LuckyContent.chaos,"chaos","陨石雨"); a=put(LuckyContent.chaos,CX,CY); cap("混沌幸运方块","高风险！运气差时连自家工厂一起砸");
+     for(int i=-3;i<=3;i++){ bl(Blocks.copperWall,CX+i*3,CY+6); bl(Blocks.duo,CX+i*3,CY-6); bl(Blocks.titaniumConveyor,CX+i,CY-9);} break;
+   case 8: world(10); cam(CX+4,CY,3.8f); cap("幸运剑 · 幸运弓 · 幸运药水","三种炮塔还原原版经典道具，命中触发随机效果");
+     turrets.clear(); for(int i=-1;i<=1;i++){ turrets.add(bl(LuckyContent.sword,CX+4,CY+i*5)); turrets.add(bl(LuckyContent.bow,CX-2,CY+i*5+2)); turrets.add(bl(LuckyContent.potion,CX-7,CY+i*5)); }
+     enemies(UnitTypes.dagger,16,CX+24,CY); enemies(UnitTypes.mace,3,CX+28,CY); break;
+   case 9: world(11); cam(CX,CY+2,5f); cap("幸运抽奖机","接上电力和铜、铅、硅，全自动开奖");
+     ((LuckyMachine)LuckyContent.machine).spinTime=100f; bl(Blocks.powerSource,CX-1,CY); m=bl(LuckyContent.machine,CX,CY); break;
+   case 10: world(12); cam(CX,CY,4.5f); force(LuckyContent.erekir,"erekir","悬浮舰队"); a=put(LuckyContent.erekir,CX,CY); cap("埃里克尔幸运方块","专属的铍、钨、碳化物奖励与单位"); break;
+   case 11: world(1); cam(CX,CY,4f); cap("祝你好运！","幸运方块 v1.0.0  ·  100+ 种随机结果  ·  波次还会空投野生方块"); { LuckyBlock[] all={LuckyContent.lucky,LuckyContent.resource,LuckyContent.war,LuckyContent.power,LuckyContent.weather,LuckyContent.factory,LuckyContent.chaos,LuckyContent.erekir};
+       for(int i=0;i<8;i++){ int x=CX+new int[]{-15,-11,-7,-3,3,7,11,15}[i]; put(all[i],x,CY+3+(i%2)*2); } } break;
+  }
+ }
+
+ void tickScene(){
+  switch(scene){
+   case 0: zoom=4.2f+f*0.004f; break;
+   case 1: camx=(CX-6+f*0.07f)*8; break;
+   case 2: if(f==45) showPanel(a); if(f==120) open(a); break;
+   case 3: if(f>30 && f<180 && f%9==0){ Building c=world.build(CX-9,CY); if(c!=null && c.acceptItem(c,Items.surgeAlloy)) c.handleStack(Items.surgeAlloy,1,null); }
+           if(f==215) open(a); break;
+   case 4: if(f==50) open(a); if(f==160) for(int i=-1;i<=1;i+=2) bl(Blocks.pneumaticDrill,CX+i,CY); break;
+   case 5: if(f==40) open(a); if(f==115){ enemies(UnitTypes.dagger,9,CX+22,CY); enemies(UnitTypes.crawler,8,CX+26,CY);} break;
+   case 6: if(f==40) open(a); break;
+   case 7: if(f==50) open(a); break;
+   case 8: if(f%40==0) for(Building t:turrets){ if(t.block==LuckyContent.sword) give(t,Items.titanium); else if(t.block==LuckyContent.bow) give(t,Items.thorium); else give(t,Items.sporePod);} 
+           if(f==150) enemies(UnitTypes.dagger,14,CX+24,CY); break;
+   case 9: if(f%20==0 && m!=null && m.isValid()) for(Item i:new Item[]{Items.copper,Items.lead,Items.silicon}) while(m.items.get(i)<20) m.handleItem(m,i); break;
+   case 10: if(f==45) showPanel(a); if(f==90) open(a); break;
+  }
+ }
+
+ void overlay(){
+  int sw=Core.graphics.getWidth(), sh=Core.graphics.getHeight();
+  Draw.proj().setOrtho(0,0,sw,sh); Draw.reset();
+  float fade = Math.min(1f, Math.min(f/10f, (len[scene]-f)/10f));
+  boolean big = scene==0||scene==11;
+  float y = big? 150 : 92;
+  var font = Fonts.outline; float old=font.getData().scaleX;
+  Draw.color(0f,0f,0f,0.6f*Math.max(0,Math.min(1,f/10f))); Fill.crect(0, y-56, sw, big?112:100);
+  Draw.color(1f,0.84f,0.25f,1f); Fill.crect(0, y+(big?56:44), sw, 3); Draw.color();
+  font.getData().setScale(big?2.3f:1.7f); font.setColor(1f,0.86f,0.3f,1f); font.draw(title, sw/2f, y+(big?40:32), Align.center);
+  font.getData().setScale(big?1.2f:1.05f); font.setColor(Color.white); font.draw(sub, sw/2f, y-(big?16:18), Align.center);
+  font.getData().setScale(old); font.setColor(Color.white);
+  if(fade<1f){ Draw.color(0,0,0,1f-Math.max(0,fade)); Fill.crect(0,0,sw,sh); }
+  Draw.color(); Draw.flush();
+ }
+
+ void step() throws Exception{
+  boot++;
+  if(boot<40) return;
+  if(scene<0){
+   Core.scene.root.getChildren().each(c->{ if(c instanceof arc.scene.ui.Dialog) ((arc.scene.ui.Dialog)c).hide(); });
+   Time.setDeltaProvider(()->2f);
+   scene=0; f=0; setup(0); return;
+  }
+  Core.scene.root.getChildren().each(c->{ if(c instanceof arc.scene.ui.Dialog) c.remove(); });
+  if(player.unit()!=null){ player.unit().set((CX-26)*8f,CY*8f); player.unit().vel.setZero(); }
+  player.shooting=false;
+  tickScene(); overlay();
+  if(f>=1){
+   byte[] px=ScreenUtils.getFrameBufferPixels(0,0,Core.graphics.getBackBufferWidth(),Core.graphics.getBackBufferHeight(),true);
+   if(ff==null){
+    proc=new ProcessBuilder("ffmpeg","-y","-loglevel","error","-f","rawvideo","-pix_fmt","rgba","-s",Core.graphics.getBackBufferWidth()+"x"+Core.graphics.getBackBufferHeight(),"-r","30","-i","-",
+      "-an","-c:v","libx264","-preset","veryfast","-crf","16","-pix_fmt","yuv420p","/tmp/w/raw.mp4").redirectErrorStream(true).redirectOutput(new File("/tmp/w/ff.log")).start();
+    ff=new BufferedOutputStream(proc.getOutputStream(),1<<20);
+   }
+   ff.write(px); total++;
+   int still = scene==3?200: scene==5?220: scene==8?120: len[scene]*3/5;
+   if(f==still || (scene==2&&f==100) || (scene==2&&f==220)) Log.info("SHOT @ @",scene,total);
+  }
+  f++;
+  if(f>=len[scene]){ control.input.config.hideConfig(); scene++; f=0; Log.info("SCENE @",scene); if(scene>=len.length){ ff.close(); proc.waitFor(); Log.info("RECORD DONE @",total); Core.app.exit(); scene=11; return;} setup(scene); }
+ }
+}

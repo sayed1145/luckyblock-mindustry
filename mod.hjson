@@ -1,0 +1,10 @@
+name: "luckyblock"
+displayName: "[gold]幸运方块[] Lucky Block"
+author: "移植版（玩法原作：Alex Socha）"
+main: "luckyblock.LuckyMod"
+description: "将 Minecraft 经典模组 Lucky Block 的玩法移植到像素工厂。8 种幸运方块、幸运抽奖机、幸运剑/弓/药水炮塔，100+ 种随机结果。"
+subtitle: "砸开它，看看运气如何！"
+version: "1.0.0"
+minGameVersion: "160"
+java: true
+hidden: false

@@ -1,0 +1,42 @@
+import arc.*; import arc.util.*; import arc.struct.*;
+import mindustry.mod.*; import mindustry.game.*; import mindustry.game.EventType.*;
+import mindustry.content.*; import mindustry.gen.*; import mindustry.world.*;
+import luckyblock.*;
+import static mindustry.Vars.*;
+public class T extends Mod{
+ int tick=0, idx=0; Seq<Drops.Drop> all=new Seq<>(); Seq<String> pool=new Seq<>();
+ static void world(){
+  logic.reset();
+  world.loadGenerator(80,80,tiles->{for(int x=0;x<80;x++)for(int y=0;y<80;y++)tiles.set(x,y,new Tile(x,y,Blocks.stone,Blocks.air,Blocks.air));});
+  world.tile(40,40).setBlock(Blocks.coreNucleus,Team.sharded);
+  state.rules=new Rules(); state.rules.waveTimer=false; state.rules.canGameOver=false;
+  logic.play();
+ }
+ public T(){
+  Events.on(ServerLoadEvent.class,e->{
+   world();
+   for(String k:Drops.pools.keys()) for(Drops.Drop d:Drops.pools.get(k)){all.add(d);pool.add(k);}
+   Log.info("TEST drops=@ pools=@",all.size,Drops.pools.size);
+   Events.run(Trigger.update,this::step);
+  });
+ }
+ void step(){
+  tick++;
+  if(tick%20==0 && idx<all.size){
+   if(idx%8==0){world(); UnitTypes.dagger.spawn(Team.crux,100,100); UnitTypes.dagger.spawn(Team.sharded,300,300);}
+   Drops.run(all.get(idx),new Drops.Ctx(20*8,20*8,Team.sharded,0)); idx++;
+  }
+  int b=all.size*20+200;
+  if(tick==b){ world();
+   Block[] bl={LuckyContent.lucky,LuckyContent.resource,LuckyContent.war,LuckyContent.power,LuckyContent.weather,LuckyContent.factory,LuckyContent.chaos,LuckyContent.erekir};
+   for(int i=0;i<bl.length;i++){world.tile(8+i*8,20).setNet(bl[i],Team.sharded,0); Building x=world.build(8+i*8,20);
+     x.handleItem(x,Items.surgeAlloy); Log.info("TEST @ luck=@ accept=@",bl[i].name,((LuckyBlock.LuckyBuild)x).luck,x.acceptItem(x,Items.copper)); x.configure(0);}
+  }
+  if(tick==b+100){Log.info("TEST airdrop=@",LuckyMod.airdrop()); int left=0; for(int i=0;i<8;i++){Building x=world.build(8+i*8,20); if(x instanceof LuckyBlock.LuckyBuild && ((LuckyBlock.LuckyBuild)x).opening>=0) left++;} Log.info("TEST unopened=@",left);
+   world.tile(30,60).setNet(LuckyContent.lucky,Team.sharded,0); world.build(30,60).damage(9999);
+   world.tile(50,60).setNet(LuckyContent.machine,Team.sharded,0); world.tile(49,60).setNet(Blocks.powerSource,Team.sharded,0); Building m=world.build(50,60); for(mindustry.type.Item it:new mindustry.type.Item[]{Items.copper,Items.lead,Items.silicon}) for(int i=0;i<30;i++) m.handleItem(m,it);
+   String[] tn={"sword","bow","potion"}; Block[] tb={LuckyContent.sword,LuckyContent.bow,LuckyContent.potion}; mindustry.type.Item[] am={Items.titanium,Items.thorium,Items.sporePod};
+   for(int i=0;i<3;i++){world.tile(15+i*8,40).setNet(tb[i],Team.sharded,0); Building t=world.build(15+i*8,40); for(int k=0;k<30;k++) if(t.acceptItem(t,am[i])) t.handleItem(t,am[i]); for(int k=0;k<3;k++) UnitTypes.dagger.spawn(Team.crux,(15+i*8)*8,(40+7)*8);} }
+  if(tick==b+1500){ Building m=world.build(50,60); Log.info("TEST machine eff=@ items=@ enemies=@",m.efficiency,m.items.total(),Team.crux.data().units.size); Log.info("TEST DONE"); Core.app.exit(); }
+ }
+}
